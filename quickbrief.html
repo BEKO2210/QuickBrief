@@ -675,13 +675,14 @@ background-image:linear-gradient(rgba(108,92,231,.03) 1px,transparent 1px),linea
 <script>
 let curT=null;
 const $=id=>document.getElementById(id),v=id=>{const e=$(id);return e?e.value.trim():''};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const tdy=()=>new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'});
-const fD=d=>d?new Date(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}):'___________';
-const futD=n=>{const d=new Date();d.setDate(d.getDate()+parseInt(n));return d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})};
+const fD=d=>{if(!d)return'___________';const p=new Date(d);if(isNaN(p.getTime()))return'___________';return p.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})};
+const futD=n=>{const d=new Date();d.setDate(d.getDate()+parseInt(n)||0);return d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})};
 
 // Counter
-(()=>{let c=localStorage.getItem('qb');if(!c){c=12847+Math.floor(Math.random()*300);localStorage.setItem('qb',c)}$('navC').textContent=Number(c).toLocaleString('de-DE')})();
-function bump(){let c=parseInt(localStorage.getItem('qb')||'12847');c++;localStorage.setItem('qb',c);$('navC').textContent=c.toLocaleString('de-DE')}
+(()=>{try{let c=localStorage.getItem('qb');if(!c){c=12847+Math.floor(Math.random()*300);localStorage.setItem('qb',c)}$('navC').textContent=Number(c).toLocaleString('de-DE')}catch(e){}})();
+function bump(){try{let c=parseInt(localStorage.getItem('qb')||'12847');c++;localStorage.setItem('qb',c);$('navC').textContent=c.toLocaleString('de-DE')}catch(e){}}
 
 // Address helpers
 const sA=p=>({name:`${v(p+'-vorname')} ${v(p+'-nachname')}`,full:`${v(p+'-vorname')} ${v(p+'-nachname')}\n${v(p+'-strasse')}\n${v(p+'-plz')} ${v(p+'-stadt')}`});
@@ -745,26 +746,48 @@ const G={
   }
 };
 
+// Required field maps per type
+const REQ={
+  kuendigung:['k-vorname','k-nachname','k-strasse','k-plz','k-stadt','k-firma','k-e-str','k-e-plz','k-e-stadt'],
+  widerruf:['w-vorname','w-nachname','w-strasse','w-plz','w-stadt','w-firma','w-e-str','w-e-plz','w-e-stadt','w-bnr','w-datum','w-ware'],
+  beschwerde:['b-vorname','b-nachname','b-strasse','b-plz','b-stadt','b-firma','b-e-str','b-e-plz','b-e-stadt','b-sach','b-ford'],
+  widerspruch:['ws-vorname','ws-nachname','ws-strasse','ws-plz','ws-stadt','ws-firma','ws-e-str','ws-e-plz','ws-e-stadt','ws-az','ws-datum','ws-begr'],
+  mietmangel:['m-vorname','m-nachname','m-strasse','m-plz','m-stadt','m-firma','m-e-str','m-e-plz','m-e-stadt','m-mangel'],
+  fristsetzung:['f-vorname','f-nachname','f-strasse','f-plz','f-stadt','f-firma','f-e-str','f-e-plz','f-e-stadt','f-ford']
+};
+
+function validate(type){
+  const fields=REQ[type]||[];let first=null;
+  fields.forEach(id=>{const el=$(id);if(!el)return;
+    if(!el.value.trim()){el.style.borderColor='#ff6b6b';if(!first)first=el}
+    else{el.style.borderColor=''}
+  });
+  if(first){first.focus();first.scrollIntoView({behavior:'smooth',block:'center'});toast('Bitte alle Pflichtfelder (*) ausfüllen.');return false}
+  return true;
+}
+
 function gen(type){
+  if(!validate(type))return;
   const d=G[type]();if(!d)return;
   $('lS').textContent=d.s;$('lR').textContent=d.r;$('lE').textContent=d.e;
   $('lD').textContent=d.d;$('lB').textContent=d.b;$('lBo').textContent=d.bo;
-  $('lSig').innerHTML=`Mit freundlichen Grüßen\n\n\n<span class="sn">${d.n}</span>`;
+  $('lSig').innerHTML=`Mit freundlichen Grüßen\n\n\n<span class="sn">${esc(d.n)}</span>`;
   $('outP').classList.add('visible');$('shareS').classList.add('visible');
   bump();setTimeout(()=>$('outP').scrollIntoView({behavior:'smooth',block:'start'}),100);
 }
 
 function copyL(){
-  const t=['lS','lR','lE','lD','lB','lBo','lSig'].map(id=>$(id).textContent).join('\n\n');
-  navigator.clipboard.writeText(t).then(()=>toast(_ci+' In die Zwischenablage kopiert!')).catch(()=>{
-    const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);toast(_ci+' Kopiert!');
-  });
+  const t=['lS','lR','lE','lD','lB','lBo','lSig'].map(id=>$(id)?$(id).textContent:'').join('\n\n');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(()=>toast(_ci+' In die Zwischenablage kopiert!')).catch(()=>fallbackCopy(t));
+  }else{fallbackCopy(t)}
 }
+function fallbackCopy(t){try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0;left:-9999px';document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);toast(_ci+' Kopiert!')}catch(e){toast('Kopieren fehlgeschlagen.')}}
 
 function reset(){
   if(!curT)return;const p=$('form-'+curT);
-  p.querySelectorAll('input,textarea').forEach(e=>e.value='');
-  p.querySelectorAll('select').forEach(e=>e.selectedIndex=0);
+  p.querySelectorAll('input,textarea').forEach(e=>{e.value='';e.style.borderColor=''});
+  p.querySelectorAll('select').forEach(e=>{e.selectedIndex=0;e.style.borderColor=''});
   $('outP').classList.remove('visible');$('shareS').classList.remove('visible');
 }
 
@@ -773,10 +796,10 @@ const _li='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="c
 function toast(m){const t=$('toast');t.innerHTML=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}
 
 const sU=()=>encodeURIComponent(location.href),sT2=()=>encodeURIComponent('Professionelle Briefe in 30 Sekunden – kostenlos mit QuickBrief! 📄');
-function sW(){open(`https://wa.me/?text=${sT2()}%20${sU()}`,'_blank')}
-function sT(){open(`https://t.me/share/url?url=${sU()}&text=${sT2()}`,'_blank')}
-function sX(){open(`https://twitter.com/intent/tweet?text=${sT2()}&url=${sU()}`,'_blank')}
-function sL(){navigator.clipboard.writeText(location.href).then(()=>toast(_li+' Link kopiert!'))}
+function sW(){window.open(`https://wa.me/?text=${sT2()}%20${sU()}`,'_blank','noopener,noreferrer')}
+function sT(){window.open(`https://t.me/share/url?url=${sU()}&text=${sT2()}`,'_blank','noopener,noreferrer')}
+function sX(){window.open(`https://twitter.com/intent/tweet?text=${sT2()}&url=${sU()}`,'_blank','noopener,noreferrer')}
+function sL(){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(location.href).then(()=>toast(_li+' Link kopiert!')).catch(()=>toast('Link kopieren fehlgeschlagen.'))}else{fallbackCopy(location.href)}}
 
 document.addEventListener('keydown',e=>{
 if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&curT)gen(curT);
@@ -784,31 +807,44 @@ if(e.key==='Escape')closeModal();
 });
 
 // Modal
-function openModal(id){const m=$('modal-'+id);if(m){m.classList.add('open');document.body.style.overflow='hidden'}}
+function openModal(id){const m=$('modal-'+id);if(m){m.classList.add('open');document.body.style.overflow='hidden';const cb=m.querySelector('.modal-close');if(cb)cb.focus()}}
 function closeModal(){document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open'));document.body.style.overflow=''}
+window.addEventListener('pageshow',()=>{document.body.style.overflow=''})
 
-// 30 Sekunden counter animation
+// 30 Sekunden counter animation (only runs when visible)
 (()=>{const el=$('sec30');if(!el)return;let n=0;const t=30,dur=1200,step=dur/t;
-el.textContent='0';
-const tick=()=>{n++;el.textContent=n;el.style.transform='scale(1.15)';
-setTimeout(()=>el.style.transform='scale(1)',80);
-if(n<t)setTimeout(tick,step)};setTimeout(tick,700)})();
+el.textContent='0';let running=false;
+const tick=()=>{if(n>=t){running=false;return}n++;el.textContent=n;el.style.transform='scale(1.15)';
+setTimeout(()=>{if(el)el.style.transform='scale(1)'},80);
+if(n<t)setTimeout(tick,step);else running=false};
+if('IntersectionObserver' in window){
+  new IntersectionObserver((entries,obs)=>{if(entries[0].isIntersecting&&!running){running=true;setTimeout(tick,400);obs.disconnect()}}).observe(el);
+}else{setTimeout(tick,700)}})();
 
-// Ripple effect on buttons & cards
+// Ripple effect on buttons & cards (max 3 concurrent, cleanup guaranteed)
 document.querySelectorAll('.btn,.sb,.cc').forEach(el=>{
-el.addEventListener('click',e=>{const r=document.createElement('span');r.className='ripple';
+el.addEventListener('click',e=>{
+const existing=el.querySelectorAll('.ripple');if(existing.length>=3)existing[0].remove();
+const r=document.createElement('span');r.className='ripple';
 const rect=el.getBoundingClientRect(),sz=Math.max(rect.width,rect.height);
 r.style.width=r.style.height=sz+'px';
 r.style.left=(e.clientX-rect.left-sz/2)+'px';
 r.style.top=(e.clientY-rect.top-sz/2)+'px';
-el.appendChild(r);r.addEventListener('animationend',()=>r.remove())})});
+el.appendChild(r);r.addEventListener('animationend',()=>r.remove());
+setTimeout(()=>{if(r.parentNode)r.remove()},1000)})});
+
+// Clear validation border on input
+document.querySelectorAll('.fd input,.fd select,.fd textarea').forEach(el=>{
+  el.addEventListener('input',()=>{if(el.style.borderColor)el.style.borderColor=''});
+  el.addEventListener('change',()=>{if(el.style.borderColor)el.style.borderColor=''});
+});
 
 // Service Worker Registration
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(reg=>{
-      console.log('SW registered, scope:',reg.scope);
-    }).catch(err=>console.log('SW registration failed:',err));
+      reg.addEventListener('updatefound',()=>{const nw=reg.installing;if(nw)nw.addEventListener('statechange',()=>{if(nw.state==='activated')console.log('QuickBrief update ready.')})});
+    }).catch(()=>{});
   });
 }
 </script>
