@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quickbrief-v1';
+const CACHE_NAME = 'quickbrief-v2';
 const ASSETS = [
   './',
   './index.html',
